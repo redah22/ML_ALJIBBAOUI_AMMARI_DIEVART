@@ -52,6 +52,8 @@ __pycache__/
 # ============================================================
 .ipynb_checkpoints/
 *_backup.ipynb
+projet_clip_files/
+20_projet_clip_files/
 
 # ============================================================
 # Fichiers de compilation LaTeX

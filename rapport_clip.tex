@@ -1,10 +1,8 @@
 % ============================================================
 % Rapport de Projet - HAI923 : Réalisation d'un modèle CLIP
-% Template officiel adapté
 % ============================================================
 \documentclass[12pt,a4paper]{article}
 
-% Langue et encodage
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[french]{babel}
@@ -14,133 +12,93 @@
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{caption}
-\usepackage{subcaption}
 
-%%%% NE PAS TOUCHER A CETTE PARTIE (Consignes Template Officiel) %%%%
+%%%% NE PAS TOUCHER A CETTE PARTIE %%%%
 % Marges larges 
 \usepackage[a4paper,margin=3.2cm]{geometry}
-% Pas d'indentation, espace entre paragraphes
+% pas d'indentation, espace entre paragraphes)
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{6pt}
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-% Métadonnées du Groupe
-\newcommand{\ReportTitle}{Conception, Entraînement et Analyse Comparative d'un Modèle Multimodal CLIP}
-\newcommand{\StudentA}{Reda AMMARI}
-\newcommand{\StudentB}{Tala ALJIBBAOUI}
-\newcommand{\StudentC}{Colin DIEVART}
-\newcommand{\GroupNumber}{Groupe X} % Remplacer par le numéro attribué
-\newcommand{\VideoLink}{https://youtu.be/votre-lien-video} % Lien vidéo 8 min max
-\newcommand{\Year}{Année universitaire 2026–2027}
+\newcommand{\ReportTitle}{Réalisation et évaluation d'un modèle multimodal CLIP}
+\newcommand{\StudentA}{Reda AMMARI (22207235)}
+\newcommand{\StudentB}{Tala ALJIBBAOUI (22214522)}
+\newcommand{\StudentC}{Colin DIEVART (22201039)}
+\newcommand{\GroupNumber}{Groupe 20}
+\newcommand{\VideoLink}{https://youtu.be/votre-lien-video}
+\newcommand{\Year}{Année universitaire 2026-2027}
 
-\title{\textbf{\ReportTitle}\\[0.2cm]\large Projet d'Apprentissage Automatique 2 (HAI923) — \GroupNumber}
+\title{\textbf{\ReportTitle}\\[0.2cm]\large Projet HAI923, \GroupNumber}
 \author{\StudentA \and \StudentB \and \StudentC}
 \date{\Year}
 
 \begin{document}
 \maketitle
 
-% Mention obligatoire sur l'usage des outils d'IA (consigne stricte du sujet)
-\noindent\textbf{Déclaration sur l'usage de l'intelligence artificielle :} \textit{Conformément aux consignes du sujet, nous déclarons avoir utilisé ponctuellement des outils d'assistance (modèles de langage) pour clarifier des messages d'erreur d'environnement et améliorer certaines formulations textuelles. L'ensemble de la conception architecturale, de l'implémentation du code, des expérimentations et de l'analyse critique des résultats a été entièrement réalisé et maîtrisé par les membres du groupe.}
+\noindent\textbf{Usage d'outils d'intelligence artificielle :} Dans le cadre de ce projet, nous avons utilisé ponctuellement un assistant conversationnel pour déboguer des problèmes de compatibilité de bibliothèques (notamment entre \texttt{transformers} et \texttt{tf-keras}) ainsi que pour relire certaines formulations du rapport. Tout le code, les expérimentations et l'interprétation des résultats ont été réalisés et vérifiés par nos soins.
 
-\noindent\textbf{Lien vers la vidéo de présentation (8 minutes max) :}\\
-\href{\VideoLink}{\url{\VideoLink}}
+\noindent\textbf{Vidéo de présentation (8 minutes max) :} \href{\VideoLink}{\url{\VideoLink}}
 
-\vspace{0.5cm}
+\vspace{0.4cm}
 \hrule
-\vspace{0.5cm}
+\vspace{0.4cm}
 
-% ============================================================
-\section{Démarche et Choix Architecturaux}
-% ============================================================
+\section{Architecture et choix de conception}
 
-L'objectif de ce projet est d'apprendre un espace latent multimodal commun alignant des représentations visuelles et textuelles selon le paradigme CLIP (\textit{Contrastive Language-Image Pre-training}). Dans cette section, nous détaillons les choix de conception réalisés pour chacune des composantes.
+L'objectif du travail est de projeter des images et leurs légendes textuelles dans un même espace latent afin de permettre une recherche bidirectionnelle. Nous avons d'abord mis en place et testé chaque modalité séparément en classification supervisée, avant de retirer leurs têtes de classification pour assembler le modèle CLIP complet.
 
-\subsection{Encodeur Visuel (Branche Image)}
-Pour l'encodeur d'images, nous avons conçu une architecture convolutive dédiée traitant des entrées de dimension $224 \times 224 \times 3$. Afin de réduire progressivement la dimensionnalité spatiale tout en capturant des motifs sémantiques de plus en plus abstraits, le réseau comprend :
-\begin{itemize}
-    \item 4 blocs convolutifs successifs ($32 \rightarrow 64 \rightarrow 128 \rightarrow 128$ filtres $3 \times 3$ avec activation ReLU et \textit{padding} identique), chacun suivi d'un sous-échantillonnage par \textit{MaxPooling} $2 \times 2$. La résolution spatiale passe ainsi de $224 \times 224$ à $14 \times 14$.
-    \item Une couche d'aplatissement (\textit{Flatten}) menant à une projection dense intermédiaire.
-    \item Une couche de projection finale $\text{Dense}(D)$, sans activation non linéaire, fixant la dimension de l'espace commun à $D = 128$.
-    \item Une normalisation L2 stricte via la couche personnalisée \texttt{L2Normalize}.
-\end{itemize}
+Pour la branche visuelle, nous avons construit un réseau convolutif prenant en entrée des images RGB redimensionnées en $224 \times 224 \times 3$ et normalisées entre $0$ et $1$. Le réseau enchaîne quatre blocs de convolution $3 \times 3$ avec activation ReLU et \textit{padding} identique (respectivement $32$, $64$, $128$ et $128$ filtres), suivis chacun d'un \textit{MaxPooling} $2 \times 2$, ce qui réduit la carte de caractéristiques à une taille spatiale de $14 \times 14$. Après une mise à plat (\texttt{Flatten}), la tête de classification initiale utilise une couche dense de $128$ neurones suivie d'un \textit{Dropout} à $0.5$ et d'une sortie \textit{softmax} à $4$ classes. Pour l'encodeur CLIP, cette tête est remplacée par une projection linéaire \texttt{Dense(128)} sans activation, puis par une normalisation L2 via notre couche personnalisée \texttt{L2Normalize}.
 
-\subsection{Encodeur Textuel (Branche Texte)}
-Pour la modalité textuelle, nous exploitons le modèle pré-entraîné \textbf{DistilBERT} (\texttt{distilbert-base-uncased}) :
-\begin{itemize}
-    \item \textbf{Tokenisation :} Les légendes sont tokenisées avec \texttt{DistilBertTokenizerFast}. Une longueur maximale fixe $L = 32$ a été retenue (les phrases du jeu Flickr comportant rarement plus de 25 tokens). Le modèle reçoit donc les tenseurs \texttt{input\_ids} et \texttt{attention\_mask} de forme $(B, 32)$.
-    \item \textbf{Représentation globale de la phrase :} DistilBERT produit un tenseur de sortie de forme $(B, 32, 768)$. Pour obtenir un vecteur représentatif de la phrase complète, nous extrayons le premier token de la séquence (\texttt{[CLS]}) via la couche sérialisable \texttt{SelectFirstToken}.
-    \item \textbf{Projection dans l'espace commun :} Le vecteur extrait (dimension 768) est projeté dans l'espace commun via une couche $\text{Dense}(D=128)$ sans fonction d'activation, suivie d'une normalisation L2.
-\end{itemize}
+Pour la branche textuelle, nous nous sommes appuyés sur le modèle pré-entraîné \texttt{distilbert-base-uncased} accompagné de son tokenizer rapide. Les légendes sont tronquées et complétées à une longueur fixe de $L = 32$ tokens, ce qui couvre la grande majorité des phrases du corpus tout en gardant un coût mémoire raisonnable. À la sortie de DistilBERT, qui produit un tenseur de forme $(B, 32, 768)$, nous extrayons uniquement le vecteur associé au premier token (\texttt{[CLS]}) à l'aide de la couche sérialisable \texttt{SelectFirstToken} afin d'obtenir une représentation unique de la phrase. Ce vecteur de dimension $768$ passe ensuite par une couche \texttt{Dense(128)} sans activation et une normalisation L2.
 
-\subsection{Espace Latent et Perte Contrastive}
-Soient $\mathbf{u}_i \in \mathbb{R}^D$ l'embedding L2-normalisé de l'image $i$ et $\mathbf{v}_j \in \mathbb{R}^D$ celui du texte $j$ au sein d'un batch de taille $B$. La matrice des similarités cosinus mises à l'échelle s'écrit :
+Les deux encodeurs renvoient ainsi des vecteurs unitaires $\mathbf{u}_i, \mathbf{v}_j \in \mathbb{R}^{128}$ dont le produit scalaire correspond directement à la similarité cosinus. Au sein d'un batch de taille $B$, les paires associées se trouvent sur la diagonale de la matrice des similarités mise à l'échelle par une température $\tau = 0.07$ :
 \begin{equation}
     S_{i,j} = \frac{\mathbf{u}_i^\top \mathbf{v}_j}{\tau}
 \end{equation}
-où $\tau = 0.07$ est le paramètre de température contrôlant la sévérité du Softmax. Les paires positives correspondant aux éléments diagonaux ($i = j$), la perte symétrique CLIP minimise l'entropie croisée dans les deux directions :
+La fonction de coût symétrique moyenne l'entropie croisée dans le sens image vers texte et dans le sens texte vers image :
 \begin{equation}
     \mathcal{L} = \frac{1}{2B} \sum_{i=1}^B \left( -\log \frac{e^{S_{i,i}}}{\sum_{j=1}^B e^{S_{i,j}}} -\log \frac{e^{S_{i,i}}}{\sum_{k=1}^B e^{S_{k,i}}} \right)
 \end{equation}
-Cette fonction de perte est encapsulée dans la couche \texttt{ClipLossLayer} et greffée au graphe computationnel Keras via \texttt{self.add\_loss()}.
+Cette perte est calculée dans la couche \texttt{ClipLossLayer} et rattachée au graphe Keras grâce à \texttt{self.add\_loss()}, ce qui permet de compiler le modèle directement avec l'optimiseur Adam sans étiquette cible externe.
 
-% ============================================================
-\section{Protocole Expérimental et Entraînement}
-% ============================================================
+\section{Protocole expérimental}
 
-\subsection{Préparation des Données et Stratification}
-Le jeu Flickr subset comprend 600 couples image-texte répartis sur 4 classes (\textit{ball, bike, dog, water}). Afin de préserver la représentativité des classes, nous appliquons un découpage stratifié 80\,\% apprentissage (480 paires) et 20\,\% validation (120 paires). Les données sont distribuées via un pipeline \texttt{tf.data.Dataset} optimisé avec \texttt{prefetch(AUTOTUNE)} et une taille de batch $B = 32$.
+Sur le premier jeu Flickr ($600$ paires réparties équitablement entre \textit{ball}, \textit{bike}, \textit{dog} et \textit{water}), nous avons appliqué un découpage stratifié à $80\,\%$ pour l'entraînement ($480$ paires) et $20\,\%$ pour la validation ($120$ paires), avec une graine fixe à $42$ pour garantir la reproductibilité. Les paires multimodales sont chargées via un pipeline \texttt{tf.data.Dataset} avec décodage JPEG à la volée, mélange à chaque époque sur l'apprentissage et préchargement (\texttt{AUTOTUNE}) par batchs de taille $B = 32$.
 
-\subsection{Optimisation et Régularisation}
-L'ensemble du modèle CLIP (incluant le fine-tuning de DistilBERT) est entraîné avec l'optimiseur Adam :
-\begin{itemize}
-    \item Taux d'apprentissage : $\eta = 10^{-4}$.
-    \item Arrêt précoce (\textit{EarlyStopping}) surveillant la perte de validation avec une patience de 4 epochs et restauration des meilleurs poids.
-    \item Sauvegarde automatique des poids optimaux via \texttt{ModelCheckpoint} dans \texttt{best\_clip\_model.weights.h5}.
-\end{itemize}
+Pour le modèle CLIP, l'ensemble des poids (y compris ceux de DistilBERT) est optimisé avec Adam à un taux d'apprentissage de $\eta = 10^{-4}$ pendant au maximum $15$ époques. Un rappel \texttt{EarlyStopping} surveille la perte de validation avec une patience de $4$ époques et restaure automatiquement les meilleurs poids, qui sont sauvegardés par \texttt{ModelCheckpoint} au format \texttt{.weights.h5} puis rechargés dans une nouvelle instance pour vérifier la sérialisation avant l'indexation.
 
-% ============================================================
-\section{Résultats Expérimentaux sur Flickr}
-% ============================================================
+\section{Résultats sur Flickr}
 
-\subsection{Analyse de la Convergence}
-Pour $B = 32$, la perte théorique aléatoire est $\ln(32) \approx 3.465$. Lors de nos expérimentations, la perte initiale démarre à $3.50$ et décroît de façon stable vers $2.10$ sur l'ensemble d'apprentissage et $2.35$ sur la validation.
+L'entraînement préalable des deux branches unimodales confirme une nette asymétrie entre la vision et le texte sur un petit jeu de données. Le classifieur CNN entraîné depuis zéro sur $480$ images peine à généraliser en classification pure : sa meilleure perte de validation est atteinte dès l'époque 2 ($\mathcal{L}_{val} = 1.3810$, précision de $25.0\,\%$, avec un pic ponctuel à $40.83\,\%$ à l'époque 5). À l'inverse, le fine-tuning de DistilBERT tire parti de son pré-entraînement et converge en deux époques vers une perte de validation de $0.3371$ et une précision de $87.50\,\%$ (jusqu'à $89.17\,\%$ à l'époque 3).
 
-% Insérer la figure de loss ici
-% \begin{figure}[htbp]
-%     \centering
-%     \includegraphics[width=0.65\textwidth]{figures/clip_loss_curve.png}
-%     \caption{Évolution de la perte contrastive (train vs validation) sur le jeu Flickr.}
-%     \label{fig:clip_loss}
-% \end{figure}
+Lors de l'entraînement conjoint de CLIP, pour un batch de $B = 32$, la perte contrastive théorique d'un appariement aléatoire vaut $\ln(32) \approx 3.4657$. En pratique, la perte d'apprentissage démarre à $3.4954$ puis descend régulièrement jusqu'à $0.6067$ à l'époque 7 (Figure~\ref{fig:clip_loss}). En validation, la perte atteint son minimum dès l'époque 3 à $\mathcal{L}_{val} = 3.3924$ avant de remonter nettement lorsque le modèle commence à mémoriser les paires d'entraînement. C'est donc le modèle de l'époque 3 qui est conservé.
 
-\subsection{Évaluation du Retrieval Bidirectionnel (Top-5)}
-L'inférence s'effectue en pré-calculant les embeddings de la galerie d'images et des textes dans deux index matriciels (\texttt{image\_index.npz} et \texttt{text\_index.npz}). La recherche s'opère par produit matriciel vectorisé :
-\begin{itemize}
-    \item \textbf{Recherche Texte $\rightarrow$ Images :} Pour une requête comme \textit{« A black dog running in the water »}, les 5 premières images renvoyées appartiennent aux classes \textit{dog} et \textit{water}, avec des scores de similarité étagés entre $0.45$ et $0.62$.
-    \item \textbf{Recherche Image $\rightarrow$ Textes :} Les légendes associées à une image requête capturent avec pertinence les éléments sémantiques majeurs.
-\end{itemize}
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.72\textwidth]{models_forclip/fig_clip_flickr_loss.png}
+    \caption{Évolution de la perte contrastive sur \texttt{flickr\_subset2} (entraînement vs validation).}
+    \label{fig:clip_loss}
+\end{figure}
 
-% ============================================================
-\section{Étude Comparative sur les Jeux de Données Étendus}
-% ============================================================
+Pour l'inférence, les embeddings des $600$ images et des $600$ légendes sont calculés une seule fois et stockés dans deux index compressés (\texttt{image\_index.npz} et \texttt{text\_index.npz}), dont nous avons vérifié la normalisation L2 exacte ($1.0000$). Sur le jeu de validation ($120$ paires jamais vues à l'entraînement), le modèle atteint en recherche texte vers image $1.67\,\%$ en Top-1 et $6.67\,\%$ en Top-5 (contre $0.83\,\%$ et $4.17\,\%$ pour un tirage aléatoire), et en recherche image vers texte $0.83\,\%$ en Top-1 et $5.00\,\%$ en Top-5. Sur le plan qualitatif (voir Annexe B), pour la requête \textit{« A dog running in the water »}, les quatre premières images retournées correspondent bien à des chiens ou à des scènes aquatiques (\texttt{dog\_053.jpg}, \texttt{water\_114.jpg}, \texttt{water\_120.jpg}, \texttt{dog\_036.jpg}, avec des similarités cosinus comprises entre $0.085$ et $0.094$). Pour \textit{« A person riding a bicycle »}, trois des cinq meilleurs résultats (rangs 2 à 4, scores de $0.096$ à $0.100$) montrent effectivement des cyclistes. Ces scores encore modestes s'expliquent directement par la faible capacité du petit CNN entraîné sur seulement $480$ exemples.
 
-Pour évaluer la capacité de généralisation de notre architecture CLIP et analyser l'impact direct du volume de données sur l'alignement multimodal, nous avons répliqué le protocole expérimental sur trois jeux de données annotés comportant les classes animalières \textit{cat, elephant, sheep}. Ces corpus présentent respectivement 200, 400 et 600 paires image-texte par classe, soit un total de 600 (Data\_200), 1\,200 (Data\_400) et 1\,800 (Data\_600) paires multimodales.
+\section{Étude comparative sur les corpus étendus}
 
-Pour chaque jeu, nous avons appliqué la même répartition stratifiée 80\,\% entraînement / 20\,\% validation, la même taille de batch ($B=32$) et la même température ($\tau=0.07$).
+Afin d'observer l'effet du volume de données, nous avons réutilisé exactement la même architecture et le même pipeline sur trois jeux plus importants regroupant les classes \textit{cat}, \textit{elephant} et \textit{sheep}, avec respectivement $200$, $400$ et $600$ images par classe ($600$, $1\,200$ et $1\,800$ paires au total). Chaque entraînement a été mené sur $5$ époques avec les mêmes hyperparamètres ($B=32$, $\eta=10^{-4}$, $\tau=0.07$, découpage stratifié $80\,\% / 20\,\%$). Le Tableau~\ref{tab:comparaison_tailles} regroupe les résultats obtenus, où les scores Top-1 et Top-5 correspondent à la moyenne des deux directions de recherche sur le jeu de validation, comparés au score du hasard pur ($\frac{1}{N_{val}}$ et $\frac{5}{N_{val}}$).
 
 \begin{table}[htbp]
 \centering
-\footnotesize
-\caption{Synthèse quantitative des performances sur les jeux étendus.}
+\scriptsize
+\caption{Comparaison des performances sur les corpus étendus (validation).}
 \label{tab:comparaison_tailles}
 \begin{tabular}{lcccccc}
 \toprule
-\textbf{Corpus} & \textbf{Paires} & \textbf{Val} & \textbf{Min $\mathcal{L}_{val}$} & \textbf{Époque} & \textbf{Top-1 Val} & \textbf{Top-5 Val} \\
+\textbf{Corpus} & \textbf{Paires} & \textbf{Val} & \textbf{Min $\mathcal{L}_{val}$} & \textbf{Époque} & \textbf{Top-1 (vs hasard)} & \textbf{Top-5 (vs hasard)} \\
 \midrule
-Data\_200 & 600  & 120 & 2.9974 & 4 & 2.50\,\% \scriptsize(vs 0.83\,\%) & 15.42\,\% \scriptsize(vs 4.17\,\%) \\
-Data\_400 & 1200 & 240 & 2.8707 & 3 & 0.83\,\% \scriptsize(vs 0.42\,\%) & 7.92\,\% \scriptsize(vs 2.08\,\%) \\
-Data\_600 & 1800 & 360 & 2.8197 & 2 & 1.53\,\% \scriptsize(vs 0.28\,\%) & 7.92\,\% \scriptsize(vs 1.39\,\%) \\
+Data\_200 & 600  & 120 & 2.8899 & 3 & 5.00\,\% (0.83\,\%) & 19.17\,\% (4.17\,\%) \\
+Data\_400 & 1200 & 240 & 2.7992 & 3 & 3.54\,\% (0.42\,\%) & 12.71\,\% (2.08\,\%) \\
+Data\_600 & 1800 & 360 & 2.8133 & 3 & 1.53\,\% (0.28\,\%) & 9.44\,\% (1.39\,\%) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -148,55 +106,41 @@ Data\_600 & 1800 & 360 & 2.8197 & 2 & 1.53\,\% \scriptsize(vs 0.28\,\%) & 7.92\,
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.92\textwidth]{comparaison_perte_tailles.png}
-    \caption{Dynamique de la perte contrastive (Train vs Val) selon la volumétrie des données.}
+    \caption{Courbes de perte contrastive selon la taille du jeu de données.}
     \label{fig:comparaison_perte}
 \end{figure}
 
-\subsection{Discussion et Analyse des Résultats}
+Les courbes de la Figure~\ref{fig:comparaison_perte} montrent d'abord un gain net lorsque l'on passe de $200$ à $400$ ou $600$ images par classe : dès la fin de la première époque, la perte de validation passe de $3.3672$ (Data\_200) à $3.2294$ (Data\_400) puis $3.0993$ (Data\_600), et le minimum descend autour de $2.80$ contre $2.89$ pour Data\_200. Disposer de plus de paires apporte donc davantage de variété dans les exemples négatifs des batchs, ce qui aide à mieux séparer les représentations au début de l'apprentissage.
 
-Les courbes d'apprentissage de la Figure~\ref{fig:comparaison_perte} et les indicateurs du Tableau~\ref{tab:comparaison_tailles} mettent en lumière plusieurs phénomènes fondamentaux propres à l'apprentissage contrastif :
+On remarque toutefois que sur les trois corpus, le minimum en validation reste systématiquement atteint à l'époque 3, avant que la courbe de validation ne remonte aux époques 4 et 5 tandis que la perte d'apprentissage continue de chuter (jusqu'à $0.7359$ sur Data\_600). Ce comportement s'explique par le fait que DistilBERT possède $66$ millions de paramètres entièrement dégelés, alors que la taille de batch reste fixée à $32$ et le nombre d'exemples inférieur à $2\,000$. Dans le modèle CLIP original, des batchs de très grande taille ($32\,768$) fournissent beaucoup plus de paires négatives simultanées et limitent ce surapprentissage rapide.
 
-\begin{enumerate}
-    \item \textbf{Amélioration systématique de la perte de validation :} La valeur minimale de $\mathcal{L}_{val}$ s'améliore de manière monotone avec la taille de la base ($2.9974 \rightarrow 2.8707 \rightarrow 2.8197$). Cela confirme empiriquement la loi d'échelle du pré-entraînement contrastif : un volume d'apprentissage plus étendu expose le modèle à une diversité sémantique supérieure et enrichit le bassin de négatifs au fil des époques.
-    
-    \item \textbf{Surapprentissage et capacité des encodeurs :} On observe une chute drastique de la perte d'entraînement, particulièrement marquée sur Data\_600 où $\mathcal{L}_{train}$ passe de $3.49$ à $0.58$ en seulement 5 époques, tandis que la perte de validation se stabilise autour de $2.82$. Cette divergence rapide s'explique par la haute expressivité de DistilBERT (66 millions de paramètres dégelés) face à un CNN entraîné \textit{from scratch} sur une base de taille modeste ($N < 2000$). L'optimiseur réussit à projeter le corpus d'entraînement dans des configurations quasi-parfaites, sans que la régularisation intrinsèque ($B=32$) suffise à empêcher une sur-spécialisation.
-    
-    \item \textbf{Performance de Retrieval face à la chance aléatoire :} Le retrieval exact (Top-1 et Top-5) consiste à retrouver l'unique image associée à un texte parmi l'intégralité du pool de validation ($N_{val} = 120, 240, 360$). Bien que le Top-1 brut semble modeste en valeur absolue, le modèle dépasse très largement la ligne de base aléatoire (qui est de $\frac{1}{N_{val}}$ pour le Top-1 et $\frac{5}{N_{val}}$ pour le Top-5) :
-    \begin{itemize}
-        \item Sur Data\_200 ($N_{val}=120$) : le Top-1 ($2.50\,\%$) surpasse l'aléa ($0.83\,\%$) d'un facteur 3, et le Top-5 ($15.42\,\%$) d'un facteur 3.7.
-        \item Sur Data\_400 ($N_{val}=240$) : le Top-5 ($7.92\,\%$) est 3.8 fois supérieur au hasard ($2.08\,\%$) ;
-        \item Sur Data\_600 ($N_{val}=360$) : le Top-5 ($7.92\,\%$) est 5.7 fois supérieur au hasard ($1.39\,\%$).
-    \end{itemize}
-    Ce comportement démontre qu'à mesure que le nombre de distracteurs négatifs augmente, le modèle conserve une discrimination sémantique robuste.
-\end{enumerate}
+Enfin, si les valeurs brutes de Top-1 et Top-5 baissent mécaniquement entre Data\_200 ($120$ candidats en validation) et Data\_600 ($360$ candidats en validation), la comparaison par rapport au hasard reste très parlante. En Top-5, le modèle fait $4.6$ fois mieux que le hasard sur Data\_200 ($19.17\,\%$ contre $4.17\,\%$), $6.1$ fois mieux sur Data\_400 ($12.71\,\%$ contre $2.08\,\%$) et $6.8$ fois mieux sur Data\_600 ($9.44\,\%$ contre $1.39\,\%$). L'écart relatif face à une recherche aléatoire augmente donc régulièrement avec le volume de données disponibles.
 
-% ============================================================
 \section{Conclusion}
-% ============================================================
-Ce travail a permis de concrétiser une chaîne complète d'apprentissage multimodal inspirée de CLIP. L'utilisation conjointe d'un CNN et de DistilBERT dans un espace projectif commun normalisé L2 permet d'atteindre des résultats probants en recherche bidirectionnelle, la volumétrie des données jouant un rôle clé dans la généralisation de l'alignement.
+
+Ce projet nous a permis de mettre en œuvre une architecture CLIP complète, depuis l'apprentissage séparé des classifieurs image et texte jusqu'à l'entraînement contrastif conjoint et la recherche bidirectionnelle par index d'embeddings. Les expériences sur Flickr et sur les jeux étendus montrent que l'alignement fonctionne dès que les données augmentent, permettant au modèle de dépasser largement le hasard même face à $360$ distracteurs en validation. La principale limite observée vient du surapprentissage rapide lié à l'utilisation d'un petit CNN appris depuis zéro et d'un batch de taille $32$ face à la grande capacité de DistilBERT. L'utilisation d'un backbone visuel pré-entraîné (de type ResNet ou ViT) et le gel partiel des premières couches constitueraient les pistes d'amélioration naturelles pour aller plus loin.
 
 \newpage
-% ============================================================
 \appendix
 \section*{Annexes}
-% ============================================================
 
-\subsection*{A. Détail des Hyperparamètres Retenus}
-\begin{itemize}
-    \item Optimiseur : Adam ($\beta_1 = 0.9, \beta_2 = 0.999$, $\epsilon = 10^{-7}$).
-    \item Taux d'apprentissage : $10^{-4}$ pour CLIP (avec backbone DistilBERT dégelé).
-    \item Dimension de l'espace latent commun : $D = 128$.
-    \item Température de perte contrastive : $\tau = 0.07$.
-    \item Taille de batch : $B = 32$.
-    \item Longueur maximale de séquence : $L = 32$ tokens.
-\end{itemize}
+\subsection*{A. Hyperparamètres utilisés}
+Tous les modèles CLIP partagent la même configuration : optimiseur Adam ($\beta_1 = 0.9$, $\beta_2 = 0.999$, $\epsilon = 10^{-7}$) avec un taux d'apprentissage de $10^{-4}$ (encodeur texte DistilBERT dégelé), dimension de l'espace latent $D = 128$, température $\tau = 0.07$, taille de batch $B = 32$ et longueur maximale des séquences textuelles $L = 32$ tokens. Pour les modèles unimodaux initiaux, le classifieur CNN seul utilise un taux d'apprentissage de $10^{-3}$ sur $30$ époques max (patience de $5$), et le classifieur DistilBERT seul utilise $2 \times 10^{-5}$ avec des batchs de $16$ sur $6$ époques max (patience de $3$).
 
-\subsection*{B. Visualisation de Résultats Complémentaires (Top-5 Retrieval)}
-% Emplacement pour les figures d'exemples top-5 générées par le code
-% \begin{figure}[htbp]
-%     \centering
-%     \includegraphics[width=0.9\textwidth]{figures/top5_examples.png}
-%     \caption{Exemples de recherche texte $\rightarrow$ image pour plusieurs requêtes complexes.}
-% \end{figure}
+\subsection*{B. Exemples visuels de recherche Texte vers Images (Top-5)}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.98\textwidth]{models_forclip/fig_top5_t2i_dog.png}
+    \caption{Résultats Top-5 pour la requête \textit{« A dog running in the water »} sur \texttt{flickr\_subset2}.}
+    \label{fig:top5_dog}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.98\textwidth]{models_forclip/fig_top5_t2i_bike.png}
+    \caption{Résultats Top-5 pour la requête \textit{« A person riding a bicycle »} sur \texttt{flickr\_subset2}.}
+    \label{fig:top5_bike}
+\end{figure}
 
 \end{document}
